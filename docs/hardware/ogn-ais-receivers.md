@@ -1,7 +1,7 @@
 # OGN Trackers, AIS, and External ADS-B Receivers
 
-This page covers the 868 MHz OGN/FLARM stack (receive **and** transmit), AIS, and the
-external USB ADS-B receivers (uAvionix Ping, Pong, and the Stratux UATRadio).
+This page covers the 868 MHz OGN/FLARM stack (receive **and** transmit), AIS, and
+external ADS-B receivers connected over USB or a serial UART.
 
 ## OGN / FLARM (868 MHz)
 
@@ -67,9 +67,34 @@ with `github.com/BertoldVdb/go-ais`, handling message types 1/2/3 (position), 5 
 27 (long-range). Vessels are surfaced as ground targets out to ~150 km. Enabled by
 `AIS_Enabled`; status fields `AIS_connected`, `AIS_messages_*`.
 
-## External USB ADS-B receivers
+## External ADS-B receivers
 
-These are alternatives to RTL-SDR dongles — fully decoded receivers connected over USB serial.
+These are alternatives to RTL-SDR dongles — fully decoded ADS-B receivers connected over USB
+serial or a GPIO UART.
+
+### Ebyte E80 (1090 MHz, GPIO UART)
+
+The Ebyte E80 receiver supplies already-decoded Mode-S / ADS-B messages over a serial UART.
+Stratux reads the AVR-format input from `/dev/E80` at **38400 baud** through the existing
+Ping input path (`main/ping.go`, `Ping_Enabled`). The `/dev/E80` symlink must be created by
+the system configuration; on a Raspberry Pi Zero 2 WH it can point to the GPIO UART device
+`/dev/ttyS0`. This is a platform-specific serial setup, not a USB device udev rule.
+
+The receiver sends AVR messages such as:
+
+- `*<hexadecimal Mode-S message>;`
+- optionally followed by an RSSI suffix, for example `ss=-80.0;`
+
+The complete AVR line, including the optional RSSI suffix, is forwarded to dump1090 on TCP
+port `30001`. dump1090 parses the E80 RSSI value in dBm and converts it to the positive
+linear-power `SignalLevel` expected by Stratux:
+
+`SignalLevel = 10^(RSSI_dBm / 10)`
+
+This E80 conversion is used for the Stratux JSON traffic output. It does not change the
+existing signal-level processing for RTL-SDR input.
+
+Status: `Ping_connected`.
 
 ### uAvionix Ping (`main/ping.go`, `Ping_Enabled`)
 
