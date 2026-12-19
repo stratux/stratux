@@ -10,6 +10,7 @@ fancontrol
 ogn/ddb.json
 ogn/esp-idf
 ogn/esp32-ogn-tracker
+build
 
 *.mp4
 

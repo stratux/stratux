@@ -1,6 +1,6 @@
 [submodule "dump1090"]
         path = dump1090
-	url = https://github.com/flightaware/dump1090.git
+	url = https://github.com/fraktal-sb/dump1090.git
 	branch = dev
 [submodule "rtl-ais"]
 	path = rtl-ais

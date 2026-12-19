@@ -50,11 +50,17 @@ func initPingSerial() bool {
 	} else if _, err := os.Stat("/dev/softrf"); err == nil {
 		device = "/dev/softrf"
 		baudrate = int(38400)
+	} else if _, err := os.Stat("/dev/E80"); err == nil {
+		device = "/dev/E80"
+		baudrate = int(38400)
 	} else if _, err := os.Stat("/dev/pingusb"); err == nil {
 		// 99-uavionix.rules 0403:6015
 		device = "/dev/pingusb"
 		baudrate = int(57600)
 		pingDeviceModel = 1
+	} else if _, err := os.Stat("/dev/E80"); err == nil {
+		device = "/dev/E80"
+		baudrate = 38400
 	} else {
 		log.Printf("No suitable Ping device found.\n")
 		return false
@@ -80,13 +86,13 @@ func initPingSerial() bool {
 func pingNetworkRepeater() {
 	defer pingWG.Done()
 	log.Println("Entered Ping network repeater ...")
-	cmd := exec.Command(STRATUX_HOME + "/bin/dump1090", "--net-only", "--net-stratux-port", "30006")
+	cmd := exec.Command(STRATUX_HOME+"/bin/dump1090", "--net-only", "--net-stratux-port", "30006")
 	stdout, _ := cmd.StdoutPipe()
 	stderr, _ := cmd.StderrPipe()
 
 	err := cmd.Start()
 	if err != nil {
-		log.Printf("Error executing " + STRATUX_HOME + "/bin/dump1090: %s\n", err)
+		log.Printf("Error executing "+STRATUX_HOME+"/bin/dump1090: %s\n", err)
 		// don't return immediately, use the proper shutdown procedure
 		shutdownPing = true
 		for {
@@ -164,33 +170,40 @@ func pingSerialReader() {
 		s := scanner.Text()
 		// Trimspace removes newlines as well as whitespace
 		s = strings.TrimSpace(s)
+		if len(s) == 0 {
+			continue
+		}
 		//logString := fmt.Sprintf("Ping received: %s", s)
 		//log.Println(logString)
-		if s[0] == '*' {
+		if len(s) > 0 && s[0] == '*' {
 			// 1090ES report
-			// Ping appends a signal strength at the end of the message
-			// e.g. *8DC01C2860C37797E9732E555B23;ss=049D;
-			// Remove this before forwarding to dump1090
-			// We currently aren't doing anything with this information
-			// and need to develop a scaling equation - we're using a
-			// log detector for power so it should have a logarithmic
-			// relationship. In one example, at -25dBm input (upper limit
-			// of RX) we saw ~0x500. At -95dBm input (lower limit of RX)
-			// we saw 0x370
-			report := strings.Split(s, ";")
+			// The E80 receiver appends its RSSI value in dBm to the
+			// AVR message, e.g. *8D...;ss=-80.0;
+			//
+			// Previously, the signal strength suffix was removed here
+			// because dump1090 could only process the hexadecimal
+			// Mode-S message. The RSSI value was therefore discarded.
+			//
+			// We now forward the complete line, including the RSSI
+			// suffix. decodeHexMessage() in dump1090 parses the
+			// Mode-S message and the E80 RSSI separately. This allows
+			// the original dBm value to be passed along with the
+			// decoded message without changing the existing SDR
+			// signalLevel processing.
+
 			//replayLog(s, MSGCLASS_DUMP1090);
 			if dump1090Connection == nil {
 				log.Println("Starting dump1090 network connection")
 				pingNetworkConnection()
 			}
-			if len(report[0]) != 0 && dump1090Connection != nil {
+			if dump1090Connection != nil {
 				globalStatus.ES_messages_total++
-				dump1090Connection.Write([]byte(report[0] + ";\r\n"))
+				dump1090Connection.Write([]byte(s + "\r\n"))
 				//log.Println("Relaying 1090ES message")
-				//logString := fmt.Sprintf("Relaying 1090ES: %s;", report[0]);
+				//logString := fmt.Sprintf("Relaying 1090ES: %s", s);
 				//log.Println(logString)
 			}
-		} else if s[0] == '+' || s[0] == '-' {
+		} else if len(s) > 0 && (s[0] == '+' || s[0] == '-') {
 			// UAT report
 			// Ping appends a signal strength and RS bit errors corrected
 			// at the end of the message
