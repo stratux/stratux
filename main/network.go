@@ -409,21 +409,33 @@ func initBluetooth() {
 	// TODO: not working if we have multiple GATTs in one service
 	for i := range globalSettings.BleOutputs {
 		conn := &globalSettings.BleOutputs[i]
-		err := bleAdapter.AddService(&bluetooth.Service{
-			UUID: parseBleUuid(conn.UUIDService),
-			Characteristics: []bluetooth.CharacteristicConfig {
-				{
-					Handle: &conn.Characteristic,
-					UUID:   parseBleUuid(conn.UUIDGatt),
-					Value:  []byte{},
-					Flags:  bluetooth.CharacteristicNotifyPermission | bluetooth.CharacteristicReadPermission | bluetooth.CharacteristicWriteWithoutResponsePermission,
-					//WriteEvent: func(client bluetooth.Connection, offset int, value []byte) {
-					//	log.Printf("client %d: received %s", client, string(value))
-					//},
-				},
-			},
 
+		characteristics := []bluetooth.CharacteristicConfig{
+			{
+				Handle: &conn.Characteristic,
+				UUID:   parseBleUuid(conn.UUIDGatt),
+				Value:  []byte{},
+				Flags:  bluetooth.CharacteristicNotifyPermission |
+					bluetooth.CharacteristicReadPermission |
+					bluetooth.CharacteristicWriteWithoutResponsePermission,
+			},
+		}
+
+		// Nordic UART Service: add the RX characteristic required by XCSoAR.
+		if conn.UUIDService == "6E400001-B5A3-F393-E0A9-E50E24DCCA9E" {
+			characteristics = append(characteristics, bluetooth.CharacteristicConfig{
+				UUID:  parseBleUuid("6E400002-B5A3-F393-E0A9-E50E24DCCA9E"),
+				Value: []byte{},
+				Flags: bluetooth.CharacteristicWritePermission |
+					bluetooth.CharacteristicWriteWithoutResponsePermission,
+			})
+		}
+
+		err := bleAdapter.AddService(&bluetooth.Service{
+			UUID:            parseBleUuid(conn.UUIDService),
+			Characteristics: characteristics,
 		})
+
 		if err != nil {
 			log.Printf("Failed to bring up BLE Gatt Service %s: %s", conn.UUIDService, err.Error())
 			continue
