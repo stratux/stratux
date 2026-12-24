@@ -47,3 +47,9 @@ test/uatsummary
 
 .DS_Store
 
+# Local build output
+/build/
+
+# Code::Blocks project files
+*.cbp
+*.layout
