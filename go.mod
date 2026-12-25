@@ -59,3 +59,7 @@ require (
 	golang.org/x/text v0.4.0 // indirect
 	google.golang.org/protobuf v1.23.0 // indirect
 )
+
+// Until stratux/goflying#3 is merged: the driver changes this PR needs. Afterwards, bump the
+// goflying version above and remove this line.
+replace github.com/stratux/goflying => github.com/DrLinPE/goflying v0.0.0-20261223033757-a1966f6f7d66
