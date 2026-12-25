@@ -36,6 +36,7 @@ import (
 	humanize "github.com/dustin/go-humanize"
 	"github.com/ricochet2200/go-disk-usage/du"
 	"github.com/stratux/stratux/common"
+	"github.com/stratux/stratux/sensors"
 	"github.com/stratux/stratux/uatparse"
 )
 
@@ -1209,6 +1210,8 @@ type settings struct {
 	IMUMapping           [2]int     // Map from aircraft axis to sensor axis: accelerometer
 	SensorQuaternion     [4]float64 // Quaternion mapping from sensor frame to aircraft frame
 	C, D                 [3]float64 // IMU Accel, Gyro zero bias
+	MagCal               *sensors.MagCal `json:",omitempty"` // Magnetometer hard and soft iron, written by magcal; nil if never calibrated
+	AccelCal             *sensors.AccelCal `json:",omitempty"` // Accelerometer offsets, written by magcal; kept but not used yet
 	PPM                  int
 	Dump1090Gain         float64 // SDR RTL ES Gain
 	AltitudeOffset       int
@@ -1310,6 +1313,7 @@ type status struct {
 	AHRS_LogFiles_Size                         int64
 	BMPConnected                               bool
 	IMUConnected                               bool
+	Magnetometer                               string // "good", "doubtful: reason" or "off-line: reason"
 	NightMode                                  bool // For turning off LEDs.
 	OGN_noise_db                               float32
 	OGN_gain_db                                float32
@@ -1396,13 +1400,12 @@ func readSettings() {
 		return
 	}
 	defer fd.Close()
-	buf := make([]byte, 10000)
-	count, err := fd.Read(buf)
+	buf, err := io.ReadAll(fd)
 	if err != nil {
 		log.Printf("can't read settings %s: %s\n", configLocation, err.Error())
 		return
 	}
-	err = json.Unmarshal(buf[0:count], &globalSettings)
+	err = json.Unmarshal(buf, &globalSettings)
 	if err != nil {
 		log.Printf("can't read settings %s: %s\n", configLocation, err.Error())
 		return

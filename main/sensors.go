@@ -21,8 +21,6 @@ import (
 
 const (
 	numRetries uint8 = 50
-	calCLimit        = 0.15
-	calDLimit        = 10.0
 
 	// WHO_AM_I values to differentiate between the different IMUs.
 	MPUREG_WHO_AM_I             = 0x75
@@ -253,6 +251,7 @@ func sensorAttitudeSender() {
 
 	s := ahrs.NewSimpleAHRS()
 	m := ahrs.NewMeasurement()
+	var mag magnetometer
 	cal = make(chan (string), 1)
 
 	// Set up loggers for analysis
@@ -266,17 +265,14 @@ func sensorAttitudeSender() {
 	// Need a sampling freq faster than 10Hz
 	timer := time.NewTicker(50 * time.Millisecond) // ~20Hz update.
 	for {
-		// Set sensor gyro calibrations
+		// Set sensor gyro calibrations. A MEMS gyro's drift is different at every power up, so the saved one is
+		// only a first guess: measure it again now. If the unit isn't standing still, the saved one stays.
 		if c, d := &globalSettings.C, &globalSettings.D; d[0]*d[0]+d[1]*d[1]+d[2]*d[2] > 0 {
 			s.SetCalibrations(c, d)
-			// log.Printf("AHRS Info: IMU Calibrations read from settings: accel %6f %6f %6f; gyro %6f %6f %6f\n",
-			//	c[0], c[1], c[2], d[0], d[1], d[2])
-		} else {
-			// Do an initial calibration
-			select { // Don't block if cal isn't receiving: only need one calibration in the queue at a time.
-			case cal <- "cal":
-			default:
-			}
+		}
+		select { // Don't block if cal isn't receiving: only need one calibration in the queue at a time.
+		case cal <- "cal":
+		default:
 		}
 
 		// Set sensor quaternion
@@ -290,48 +286,19 @@ func sensorAttitudeSender() {
 		}
 
 		failNum = 0
+		mag.offline()
 		<-timer.C
 		time.Sleep(950 * time.Millisecond)
 		for globalSettings.IMU_Sensor_Enabled && globalStatus.IMUConnected {
 			<-timer.C
+			mag.useIMU(myIMUReader)
 
 			// Process calibration and level requests
 			select {
 			case action := <-cal:
 				log.Printf("AHRS Info: cal received action %s\n", action)
 				ahrsCalibrating = true
-				myIMUReader.Read() // Clear out the averages
-				var (
-					nTries uint8
-					cc, dd float64
-				)
-				for (math.Abs(cc-1) > calCLimit || dd > calDLimit) && nTries < numRetries {
-					time.Sleep(1 * time.Second)
-					_, d1, d2, d3, c1, c2, c3, _, _, _, mpuError, _ := myIMUReader.Read()
-					cc = math.Sqrt(c1*c1 + c2*c2 + c3*c3)
-					dd = math.Sqrt(d1*d1 + d2*d2 + d3*d3)
-					nTries++
-					log.Printf("AHRS Info: IMU calibration attempt #%d\n", nTries)
-					if mpuError != nil {
-						log.Printf("AHRS Info: Error reading IMU while calibrating: %s\n", mpuError)
-					} else {
-						if strings.Contains(action, "cal") { // Calibrate gyros
-							globalSettings.D = [3]float64{d1, d2, d3}
-							s.SetCalibrations(nil, &globalSettings.D)
-							log.Printf("AHRS Info: IMU gyro calibration: %3f %3f %3f\n", d1, d2, d3)
-						}
-						if strings.Contains(action, "level") { // Calibrate accel / level
-							globalSettings.C = [3]float64{c1, c2, c3}
-							s.SetCalibrations(&globalSettings.C, nil)
-							globalSettings.SensorQuaternion = *makeOrientationQuaternion(globalSettings.C)
-							s.SetSensorQuaternion(&globalSettings.SensorQuaternion)
-							s.Reset()
-							log.Printf("AHRS Info: IMU accel calibration: %3f %3f %3f\n", c1, c2, c3)
-							log.Printf("AHRS Info: Caged to quaternion %v\n", globalSettings.SensorQuaternion)
-						}
-						saveSettings()
-					}
-				}
+				calibrateIMU(action, s)
 				ahrsCalibrating = false
 				<-timer.C // Make sure we get data for the actual algorithm
 			default:
@@ -342,7 +309,7 @@ func sensorAttitudeSender() {
 			m.T = float64(t.UnixNano()/1000) / 1e6
 			_, m.B1, m.B2, m.B3, m.A1, m.A2, m.A3, m.M1, m.M2, m.M3, mpuError, magError = myIMUReader.Read()
 			m.SValid = mpuError == nil
-			m.MValid = magError == nil
+			mag.update(t, m, magError)
 			if mpuError != nil {
 				log.Printf("AHRS Gyro/Accel Error: %s\n", mpuError)
 				failNum++
@@ -359,7 +326,6 @@ func sensorAttitudeSender() {
 				if globalSettings.DEBUG {
 					log.Printf("AHRS Magnetometer Error, not using for this run: %s\n", magError)
 				}
-				m.MValid = false
 			}
 
 			// Make the GPS measurements.
@@ -434,11 +400,13 @@ func sensorAttitudeSender() {
 				if analysisLogger == nil {
 					analysisFilename := fmt.Sprintf("sensors_%s.csv", time.Now().Format("20060102_150405"))
 					logMap = s.GetLogMap()
+					mag.addToLog(logMap)
 					updateExtraLogging()
 					analysisLogger = ahrs.NewAHRSLogger(filepath.Join(logDirf, analysisFilename), logMap)
 				}
 
 				if analysisLogger != nil {
+					mag.addToLog(logMap)
 					updateExtraLogging()
 					analysisLogger.Log()
 				}
@@ -579,4 +547,59 @@ func updateAHRSStatus() {
 
 func isAHRSInvalidValue(val float64) bool {
 	return math.Abs(val-ahrs.Invalid) < 0.01
+}
+
+// calibrateIMU measures the gyro drift ("cal") or the level attitude ("level") while the unit stands still.
+// It waits up to 30 seconds for 5 still seconds. If there are none, or the result can't be right, nothing
+// changes: a bad value saved in the settings would spoil every flight after this one.
+func calibrateIMU(action string, s *ahrs.SimpleState) {
+	const (
+		window = 100 // readings, 5 s
+		giveUp = 30 * time.Second
+	)
+	myIMUReader.Read() // Clear out the averages
+	tick := time.NewTicker(50 * time.Millisecond)
+	defer tick.Stop()
+	samples := make([]sensors.StillSample, 0, window)
+	var why error = fmt.Errorf("no readings")
+	for end := time.Now().Add(giveUp); time.Now().Before(end); {
+		<-tick.C
+		_, g1, g2, g3, a1, a2, a3, m1, m2, m3, gaErr, magErr := myIMUReader.Read()
+		if gaErr != nil {
+			samples, why = samples[:0], fmt.Errorf("reading the IMU: %v", gaErr)
+			continue
+		}
+		samples = append(samples, sensors.StillSample{G: [3]float64{g1, g2, g3}, A: [3]float64{a1, a2, a3},
+			M: [3]float64{m1, m2, m3}, MagOK: magErr == nil})
+		if len(samples) < window {
+			continue
+		}
+		d, c, err := sensors.StillAverage(samples)
+		samples = samples[:0]
+		if err != nil {
+			why = err
+			continue
+		}
+		if strings.Contains(action, "cal") { // Calibrate gyros
+			if err := sensors.CheckGyroBias(d); err != nil {
+				log.Printf("AHRS Info: IMU gyro calibration refused: %s\n", err)
+				return // waiting won't change it
+			}
+			globalSettings.D = d
+			s.SetCalibrations(nil, &globalSettings.D)
+			log.Printf("AHRS Info: IMU gyro calibration: %.3f %.3f %.3f\n", d[0], d[1], d[2])
+		}
+		if strings.Contains(action, "level") { // Calibrate accel / level
+			globalSettings.C = c
+			s.SetCalibrations(&globalSettings.C, nil)
+			globalSettings.SensorQuaternion = *makeOrientationQuaternion(globalSettings.C)
+			s.SetSensorQuaternion(&globalSettings.SensorQuaternion)
+			s.Reset()
+			log.Printf("AHRS Info: IMU accel calibration: %.3f %.3f %.3f\n", c[0], c[1], c[2])
+			log.Printf("AHRS Info: Caged to quaternion %v\n", globalSettings.SensorQuaternion)
+		}
+		saveSettings()
+		return
+	}
+	log.Printf("AHRS Info: IMU %s not done, the old values stay: %s\n", action, why)
 }
