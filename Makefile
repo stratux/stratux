@@ -21,10 +21,13 @@ else
 	OGN_RX_BINARY=ogn/ogn-rx-eu_arm
 endif
 
-all: libdump978.so xdump1090 xrtlais stratuxrun $(PLATFORMDEPENDENT)
+all: libdump978.so xdump1090 xrtlais stratuxrun magcal $(PLATFORMDEPENDENT)
 
 stratuxrun: main/*.go common/*.go libdump978.so
 	LIBRARY_PATH=$(CURDIR) CGO_CFLAGS_ALLOW="-L$(CURDIR)" go build $(BUILDINFO) -o stratuxrun ./main/
+
+magcal: magcal_main/*.go sensors/*.go earthfield/*.go
+	go build $(BUILDINFO) -o magcal ./magcal_main/
 
 fancontrol: fancontrol_main/*.go common/*.go
 	go build $(BUILDINFO) -o fancontrol -p 4 ./fancontrol_main/
@@ -62,6 +65,7 @@ optinstall: www ogn/ddb.json
 	# binaries
 	cp -f stratuxrun $(STRATUX_HOME)/bin/
 	cp -f fancontrol $(STRATUX_HOME)/bin/
+	cp -f magcal $(STRATUX_HOME)/bin/
 	cp -f dump1090/dump1090 $(STRATUX_HOME)/bin
 	cp -f rtl-ais/rtl_ais $(STRATUX_HOME)/bin
 	cp -f $(OGN_RX_BINARY) $(STRATUX_HOME)/bin/ogn-rx-eu

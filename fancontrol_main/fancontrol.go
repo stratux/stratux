@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"math"
 	"net/http"
@@ -299,14 +300,13 @@ func readSettings() {
 		return
 	}
 	defer fd.Close()
-	buf := make([]byte, 4096)
-	count, err := fd.Read(buf)
+	buf, err := io.ReadAll(fd) // the whole file: with part of it, all settings would be ignored
 	if err != nil {
 		log.Printf("can't read settings %s: %s\n", configLocation, err.Error())
 		return
 	}
 
-	err = json.Unmarshal(buf[0:count], &myFanControl)
+	err = json.Unmarshal(buf, &myFanControl)
 	if err != nil {
 		log.Printf("can't read settings %s: %s\n", configLocation, err.Error())
 		return

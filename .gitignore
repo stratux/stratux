@@ -7,6 +7,8 @@ stratuxrun
 gen_gdl90
 libdump978.so
 fancontrol
+magcal
+magcal_*.csv
 ogn/ddb.json
 ogn/esp-idf
 ogn/esp32-ogn-tracker
