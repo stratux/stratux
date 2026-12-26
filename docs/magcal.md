@@ -5,7 +5,7 @@ Stratux can use the magnetometer in its AHRS board only after it has been calibr
 ## When to run it
 
 - On a new installation.
-- After replacing the AHRS board. Stratux refuses a calibration that was made on another board, so until you run `magcal` again the magnetometer stays "doubtful: not calibrated".
+- After replacing the AHRS board, even with the same type. Stratux refuses a calibration whose factory values don't match the magnetometer, which catches a different type of board and usually a different MPU9250 board. A replacement ICM20948 has no factory values, so it can't be told apart: run `magcal` again anyway.
 - After running an older Stratux version. Older versions rewrite stratux.conf without the calibration.
 
 ## Before you start

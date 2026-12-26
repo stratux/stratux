@@ -80,7 +80,7 @@ See [hardware/gps.md](hardware/gps.md) for autodetection and chip support.
 | `SensorQuaternion` | [4]float64 | *Advanced.* AHRS calibration quaternion (sensor→aircraft frame). Set by `POST /cageAHRS`; can be set manually for aircraft-specific alignment. |
 | `C` | [3]float64 | *Advanced.* Accelerometer reading (g, sensor axes) when the aircraft was levelled; sets which way is down and the accelerometer normalisation. Not subtracted as an offset. |
 | `D` | [3]float64 | *Advanced.* Gyro drift (°/s). Measured again at every start while the unit is still; the saved value is only used until then. |
-| `MagCal` | object | Magnetometer hard and soft iron calibration from `magcal`: `Offset` (µT), 3×3 `Matrix`, fit `RMS`, the chip's `Factory` values, `Lat`/`Lon` and `Date`. Only used with the board it was measured on. |
+| `MagCal` | object | Magnetometer hard and soft iron calibration from `magcal`: `Offset` (µT), 3×3 `Matrix`, fit `RMS`, the chip's `Factory` values, `Lat`/`Lon` and `Date`. Only used while the factory values match the magnetometer, which catches a different type of board and usually a different MPU9250 board. |
 | `AccelCal` | object | Accelerometer offsets (g) measured by `magcal`, with `Chip`, `Factory` and `Date`. Saved for later use; not applied yet. |
 | `AltitudeOffset` | int | Barometric pressure-altitude offset. |
 | `GLimits` | string | G-meter limit configuration. |
