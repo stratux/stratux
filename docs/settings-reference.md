@@ -126,7 +126,7 @@ written for it. `SoftRFTxPower` `0` is a real value (transmit off), not "unset".
 | `SoftRFEnabled` | bool | Run the SoftRF HAT subprocess. |
 | `SoftRFProtocol` | int | Primary protocol: `1`=OGNTP, `2`=P3I, `5`=FANET, `6`=FLARM Legacy, `7`=FLARM Latest, `8`=ADS-L. |
 | `SoftRFAltProtocol` | int | Second receive protocol, same codes as above; `0`=none. |
-| `SoftRFBand` | int | RF band: `1`=EU 868, `2`=US 915, `3`=AU, `4`=NZ, `5`=RU, `6`=CN, `7`=UK, `8`=IN. If unset the HAT derives it from `RegionSelected` (US→2, EU→1) and does not start when no region is selected. |
+| `SoftRFBand` | int | RF band: `1`=EU 868, `2`=US 915, `3`=AU, `4`=NZ, `5`=RU, `6`=CN, `7`=UK, `8`=IN, `9`=IL, `10`=KR. If unset the HAT derives it from `RegionSelected` (US→2, EU→1) and does not start when no region is selected. |
 | `SoftRFAlarm` | int | Alarm method: `0`=none, `1`=distance, `2`=vector, `3`=FLARM. |
 | `SoftRFRelay` | int | Relay: `0`=off, `1`=landed, `2`=all, `3`=relay only. |
 | `SoftRFTxPower` | int | `0`=off (receive only), `1`=low, `2`=full. |
