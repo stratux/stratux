@@ -277,7 +277,8 @@ function SettingsCtrl($rootScope, $scope, $state, $location, $window, $http) {
 		var status = angular.fromJson(response.data);
 		var gpsHardwareCode = (status.GPS_detected_type & 0x0f);
 		$scope.gpsHardwareCode = gpsHardwareCode;
-		$scope.hasTracker = gpsHardwareCode == 3 || status.OGN_tx_enabled || gpsHardwareCode == 13 || gpsHardwareCode == 15;
+		$scope.hasTrackerHw = gpsHardwareCode == 3 || status.OGN_tx_enabled || gpsHardwareCode == 13 || gpsHardwareCode == 15;
+		$scope.hasTracker = $scope.hasTrackerHw || !!$scope.SoftRFEnabled;
 	});
 
 	function loadSettings(data) {
@@ -348,16 +349,17 @@ function SettingsCtrl($rootScope, $scope, $state, $location, $window, $http) {
 
 		// SoftRF-specific settings
 		$scope.SoftRFEnabled = settings.SoftRFEnabled;
-		$scope.hasTracker = $scope.hasTracker || settings.SoftRFEnabled;
+		$scope.hasTracker = !!$scope.hasTrackerHw || !!settings.SoftRFEnabled;
 		$scope.SoftRFProtocol = (settings.SoftRFProtocol >= 0) ? settings.SoftRFProtocol.toString() : "7";
 		$scope.SoftRFAltProtocol = (settings.SoftRFAltProtocol >= 0) ? settings.SoftRFAltProtocol.toString() : "0";
-		$scope.SoftRFBand = (settings.SoftRFBand >= 0) ? settings.SoftRFBand.toString() : "2";
+		$scope.SoftRFBand = (settings.SoftRFBand > 0) ? settings.SoftRFBand.toString() : (settings.RegionSelected == 2 ? "1" : "2"); // matches the Go default: EU 868 / US 915
 		$scope.SoftRFAlarm = (settings.SoftRFAlarm >= 0) ? settings.SoftRFAlarm.toString() : "3";
 		$scope.SoftRFRelay = (settings.SoftRFRelay >= 0) ? settings.SoftRFRelay.toString() : "0";
 		$scope.SoftRFTxPower = (settings.SoftRFTxPower >= 0) ? settings.SoftRFTxPower.toString() : "2";
 		$scope.SoftRFStealth = settings.SoftRFStealth;
 		$scope.SoftRFNoTrack = settings.SoftRFNoTrack;
-		$scope.updateSoftRFCompatProtocols();
+		// Only compute the allowed list; never rewrite a stored alt protocol just by loading the page.
+		$scope.softRFAltProtoAllowed = softRFCompatMap[$scope.SoftRFProtocol] || {};
 
 		$scope.PWMDutyMin = settings.PWMDutyMin;
 

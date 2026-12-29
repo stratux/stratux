@@ -97,6 +97,7 @@ function StatusCtrl($rootScope, $scope, $state, $http, $interval, craftService) 
 			}
 			var gpsHardwareCode = (status.GPS_detected_type & 0x0f);
 			$scope.gpsHardwareCode = gpsHardwareCode;
+			updateTrackerVisibility();
 			var tempGpsHardwareString = "Not installed";
 			switch(gpsHardwareCode) {
 				// Keep in mind that this must be in sync with the enumeration in gen_gdl90.go
@@ -223,6 +224,16 @@ function StatusCtrl($rootScope, $scope, $state, $http, $interval, craftService) 
 		});
 	}
 
+	// Depends on both the settings and status responses, which arrive in either order.
+	function updateTrackerVisibility() {
+		if (typeof settings === 'undefined' || !settings) {
+			return;
+		}
+		var hasHatTracker = ($scope.gpsHardwareCode == 11 || $scope.gpsHardwareCode == 13);
+		$scope.visible_ogn = settings.OGN_Enabled || settings.SoftRFEnabled || hasHatTracker;
+		$scope.visible_softrf = settings.SoftRFEnabled || hasHatTracker;
+	}
+
 	function setHardwareVisibility() {
 		$scope.visible_uat = true;
 		$scope.visible_es = true;
@@ -246,8 +257,7 @@ function StatusCtrl($rootScope, $scope, $state, $http, $interval, craftService) 
 			$scope.DeveloperMode = settings.DeveloperMode;
 			$scope.visible_uat = settings.UAT_Enabled;
 			$scope.visible_es = settings.ES_Enabled;
-			$scope.visible_ogn = settings.OGN_Enabled || settings.SoftRFEnabled || ($scope.gpsHardwareCode == 11 || $scope.gpsHardwareCode == 13);
-			$scope.visible_softrf = settings.SoftRFEnabled || ($scope.gpsHardwareCode == 11 || $scope.gpsHardwareCode == 13);
+			updateTrackerVisibility();
 			$scope.visible_ais = settings.AIS_Enabled;
 			$scope.visible_ping = settings.Ping_Enabled;
 			$scope.visible_pong = settings.Pong_Enabled;

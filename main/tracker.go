@@ -396,7 +396,18 @@ func (tracker *SoftRF) isDetected() bool {
 }
 
 func (tracker *SoftRF) isConfigRead() bool {
-	return len(tracker.settings) >= 12 // need identity (3) + nmea gates (2) + rf settings (protocol, altprotocol, band, tx_power, alarm, relay, stealth)
+	// Only the base keys are required, so firmware without the extra RF settings still works.
+	for _, k := range []string{"acft_type", "aircraft_id", "id_method", "nmea_g", "nmea2_g"} {
+		if !tracker.hasSetting(k) {
+			return false
+		}
+	}
+	return true
+}
+
+func (tracker *SoftRF) hasSetting(key string) bool {
+	_, ok := tracker.settings[key]
+	return ok
 }
 
 func (tracker *SoftRF) writeReadDelay() time.Duration {
@@ -466,38 +477,38 @@ func (tracker *SoftRF) writeConfigFromSettings(serialPort *serial.Port) bool {
 		messages = append(messages, appendNmeaChecksum("$PSRFS,0,aircraft_id," + addr) + "\r\n")
 	}
 
-	// SoftRF-specific settings: only send if they have been read from the device (>= 0 or -1 means unread)
-	if globalSettings.SoftRFProtocol > 0 {
+	// SoftRF-specific settings: only send if the value is set (-1 means unread) and the device reported the key
+	if globalSettings.SoftRFProtocol > 0 && tracker.hasSetting("protocol") {
 		desired := strconv.Itoa(globalSettings.SoftRFProtocol)
 		if tracker.softRFSettingChanged("protocol", desired) {
 			messages = append(messages, appendNmeaChecksum("$PSRFS,0,protocol," + desired) + "\r\n")
 		}
 	}
-	if globalSettings.SoftRFAltProtocol >= 0 {
+	if globalSettings.SoftRFAltProtocol >= 0 && tracker.hasSetting("altprotocol") {
 		desired := strconv.Itoa(globalSettings.SoftRFAltProtocol)
 		if tracker.softRFSettingChanged("altprotocol", desired) {
 			messages = append(messages, appendNmeaChecksum("$PSRFS,0,altprotocol," + desired) + "\r\n")
 		}
 	}
-	if globalSettings.SoftRFBand > 0 {
+	if globalSettings.SoftRFBand > 0 && tracker.hasSetting("band") {
 		desired := strconv.Itoa(globalSettings.SoftRFBand)
 		if tracker.softRFSettingChanged("band", desired) {
 			messages = append(messages, appendNmeaChecksum("$PSRFS,0,band," + desired) + "\r\n")
 		}
 	}
-	if globalSettings.SoftRFAlarm >= 0 {
+	if globalSettings.SoftRFAlarm >= 0 && tracker.hasSetting("alarm") {
 		desired := strconv.Itoa(globalSettings.SoftRFAlarm)
 		if tracker.softRFSettingChanged("alarm", desired) {
 			messages = append(messages, appendNmeaChecksum("$PSRFS,0,alarm," + desired) + "\r\n")
 		}
 	}
-	if globalSettings.SoftRFRelay >= 0 {
+	if globalSettings.SoftRFRelay >= 0 && tracker.hasSetting("relay") {
 		desired := strconv.Itoa(globalSettings.SoftRFRelay)
 		if tracker.softRFSettingChanged("relay", desired) {
 			messages = append(messages, appendNmeaChecksum("$PSRFS,0,relay," + desired) + "\r\n")
 		}
 	}
-	if globalSettings.SoftRFTxPower >= 0 {
+	if globalSettings.SoftRFTxPower >= 0 && tracker.hasSetting("tx_power") {
 		desired := strconv.Itoa(globalSettings.SoftRFTxPower)
 		if tracker.softRFSettingChanged("tx_power", desired) {
 			messages = append(messages, appendNmeaChecksum("$PSRFS,0,tx_power," + desired) + "\r\n")
@@ -509,7 +520,7 @@ func (tracker *SoftRF) writeConfigFromSettings(serialPort *serial.Port) bool {
 	if globalSettings.SoftRFStealth {
 		stealthDesired = "1"
 	}
-	if tracker.softRFSettingChanged("stealth", stealthDesired) {
+	if tracker.hasSetting("stealth") && tracker.softRFSettingChanged("stealth", stealthDesired) {
 		messages = append(messages, appendNmeaChecksum("$PSRFS,0,stealth," + stealthDesired) + "\r\n")
 	}
 
@@ -517,7 +528,7 @@ func (tracker *SoftRF) writeConfigFromSettings(serialPort *serial.Port) bool {
 	if globalSettings.SoftRFNoTrack {
 		noTrackDesired = "1"
 	}
-	if tracker.softRFSettingChanged("no_track", noTrackDesired) {
+	if tracker.hasSetting("no_track") && tracker.softRFSettingChanged("no_track", noTrackDesired) {
 		messages = append(messages, appendNmeaChecksum("$PSRFS,0,no_track," + noTrackDesired) + "\r\n")
 	}
 

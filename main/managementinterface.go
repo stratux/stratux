@@ -29,6 +29,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"text/template"
 	"time"
@@ -583,40 +584,52 @@ func handleSettingsSetRequest(w http.ResponseWriter, r *http.Request) {
 						reconfigureTracker = true
 					case "SoftRFProtocol":
 						v := int(val.(float64))
-						if v > 0 {
+						if isValidSoftRFProtocol(v) {
 							globalSettings.SoftRFProtocol = v
+							reconfigureTracker = true
+						} else {
+							log.Printf("handleSettingsSetRequest: invalid SoftRFProtocol %d", v)
 						}
-						reconfigureTracker = true
 					case "SoftRFAltProtocol":
 						v := int(val.(float64))
-						if v >= 0 {
+						if v == 0 || isValidSoftRFProtocol(v) {
 							globalSettings.SoftRFAltProtocol = v
+							reconfigureTracker = true
+						} else {
+							log.Printf("handleSettingsSetRequest: invalid SoftRFAltProtocol %d", v)
 						}
-						reconfigureTracker = true
 					case "SoftRFBand":
 						v := int(val.(float64))
-						if v > 0 {
+						if v >= 1 && v <= 10 {
 							globalSettings.SoftRFBand = v
+							reconfigureTracker = true
+						} else {
+							log.Printf("handleSettingsSetRequest: invalid SoftRFBand %d", v)
 						}
-						reconfigureTracker = true
 					case "SoftRFAlarm":
 						v := int(val.(float64))
-						if v >= 0 {
+						if v >= 0 && v <= 3 {
 							globalSettings.SoftRFAlarm = v
+							reconfigureTracker = true
+						} else {
+							log.Printf("handleSettingsSetRequest: invalid SoftRFAlarm %d", v)
 						}
-						reconfigureTracker = true
 					case "SoftRFRelay":
 						v := int(val.(float64))
-						if v >= 0 {
+						if v >= 0 && v <= 3 {
 							globalSettings.SoftRFRelay = v
+							reconfigureTracker = true
+						} else {
+							log.Printf("handleSettingsSetRequest: invalid SoftRFRelay %d", v)
 						}
-						reconfigureTracker = true
 					case "SoftRFTxPower":
 						v := int(val.(float64))
-						if v >= 0 {
+						if v >= 0 && v <= 2 {
 							globalSettings.SoftRFTxPower = v
+							reconfigureTracker = true
+						} else {
+							log.Printf("handleSettingsSetRequest: invalid SoftRFTxPower %d", v)
 						}
-						reconfigureTracker = true
 					case "SoftRFStealth":
 						globalSettings.SoftRFStealth = val.(bool)
 						reconfigureTracker = true
@@ -639,7 +652,7 @@ func handleSettingsSetRequest(w http.ResponseWriter, r *http.Request) {
 				if reconfigureTracker && detectedTracker != nil {
 					writeTrackerConfigFromSettings()
 				}
-				if reconfigureTracker && globalSettings.SoftRFEnabled {
+				if reconfigureTracker && globalSettings.SoftRFEnabled && atomic.LoadInt32(&softRFRunning) == 1 {
 					softRFSignalRestart()
 				}
 				if reconfigureFancontrol {
